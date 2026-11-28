@@ -9,13 +9,17 @@ stages:
       size: 982638
     - path: src/training/train.py
       hash: md5
-      md5: 510ef8214348424a2e46fb16c4b43a50
-      size: 10868
+      md5: 6088336fa71e65d1cbc33cca3858e881
+      size: 16296
     outs:
     - path: models/churn_pipeline.joblib
       hash: md5
       md5: eb8cd4ecb0fe51ca9ee321fbb075dade
       size: 9034
+    - path: models/model_info.json
+      hash: md5
+      md5: 5a3be7485a0bd1796dd87ae354d750cd
+      size: 527
     - path: reports/metrics.json
       hash: md5
       md5: 82fcb0811d8643af2852aa34f55ab394
