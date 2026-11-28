@@ -6,5 +6,6 @@ stages:
       - src/training/train.py
     outs:
       - models/churn_pipeline.joblib
+      - models/model_info.json
     metrics:
       - reports/metrics.json

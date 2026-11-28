@@ -1,7 +1,13 @@
+import os
+import re
+import json
+import hashlib
+import subprocess
+from pathlib import Path
+
 import pandas as pd
 from sklearn.model_selection import train_test_split
 import joblib
-import json
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
@@ -19,8 +25,97 @@ from sklearn.metrics import (
 )
 import mlflow
 import mlflow.sklearn
+from mlflow.tracking import MlflowClient
 import matplotlib.pyplot as plt
 from sklearn.metrics import ConfusionMatrixDisplay
+
+# Para definir las rutas, el nombre del modelo registrado y los umbrales de riesgo
+RUTA_DATOS = "data/raw/customer_churn_historical.csv"
+RUTA_MODELO = "models/churn_pipeline.joblib"
+RUTA_INFO_MODELO = "models/model_info.json"
+NOMBRE_MODELO = "customer-churn-classifier"
+SEMILLA = 42
+UMBRAL_MEDIO = 0.40
+UMBRAL_ALTO = 0.70
+VERSION_ESQUEMA = "1.0"
+
+
+# Para configurar MLflow con variables de entorno (sin guardar credenciales)
+def configurar_mlflow():
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+    
+    if tracking_uri:
+        mlflow.set_tracking_uri(tracking_uri)
+        print(f"MLflow remoto: {tracking_uri}")
+    else:
+        print("MLFLOW_TRACKING_URI no está definida: se usa MLflow local")
+    
+    mlflow.set_experiment("churn-classification")
+
+
+# Para obtener el commit de Git y saber si había cambios sin guardar
+def obtener_git_commit():
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"]
+        ).decode().strip()
+        cambios = subprocess.check_output(
+            ["git", "status", "--porcelain"]
+        ).decode().strip()
+        return commit, cambios != ""
+    except Exception:
+        return "desconocido", True
+
+
+# Para obtener la versión del dataset (hash md5 que guarda DVC)
+def obtener_version_dataset(ruta_datos):
+    ruta_dvc = Path(ruta_datos + ".dvc")
+    
+    if not ruta_dvc.exists():
+        return "desconocida"
+    
+    coincidencia = re.search(r"md5:\s*([0-9a-f]{32})", ruta_dvc.read_text())
+    
+    if coincidencia:
+        return coincidencia.group(1)
+    
+    return "desconocida"
+
+
+# Para calcular el hash de un archivo y poder comprobar que no cambió
+def calcular_sha256(ruta):
+    hash_archivo = hashlib.sha256()
+    
+    with open(ruta, "rb") as archivo:
+        for bloque in iter(lambda: archivo.read(8192), b""):
+            hash_archivo.update(bloque)
+    
+    return hash_archivo.hexdigest()
+
+
+# Para registrar en el Run el código y los datos que lo originaron
+def registrar_contexto():
+    git_commit, git_cambios = obtener_git_commit()
+    version_dataset = obtener_version_dataset(RUTA_DATOS)
+    
+    mlflow.set_tag("git_sha", git_commit)
+    mlflow.set_tag("git_dirty", str(git_cambios))
+    mlflow.set_tag("dataset", "customer_churn_historical.csv")
+    mlflow.set_tag("dataset_version", version_dataset)
+    mlflow.log_param("semilla_particion", SEMILLA)
+    
+    return git_commit, git_cambios, version_dataset
+
+
+# Para obtener la versión del Model Registry creada por un Run
+def obtener_version_registrada(client, run_id):
+    versiones = client.search_model_versions(f"name='{NOMBRE_MODELO}'")
+    versiones_del_run = [v for v in versiones if v.run_id == run_id]
+    
+    if not versiones_del_run:
+        versiones_del_run = versiones
+    
+    return str(max(int(v.version) for v in versiones_del_run))
 
 # Para cargar los datos que se van a utilizar
 def cargar_datos(ruta):
@@ -37,7 +132,7 @@ def separar_datos(df):
     X_train_valid, X_test, y_train_valid, y_test = train_test_split(
         X, y,
         test_size=0.2,
-        random_state=42,
+        random_state=SEMILLA,
         stratify=y
     )
     
@@ -45,7 +140,7 @@ def separar_datos(df):
     X_train, X_valid, y_train, y_valid = train_test_split(
         X_train_valid, y_train_valid,
         test_size=0.25,
-        random_state=42,
+        random_state=SEMILLA,
         stratify=y_train_valid
     )
     
@@ -149,6 +244,7 @@ def evaluar_modelo(modelo, X, y):
 # Para registrar los resultados de cada modelo en MLflow
 def registrar_experimento(nombre, modelo, metricas, matriz):
     with mlflow.start_run(run_name=nombre):
+        registrar_contexto()
         mlflow.log_params(modelo.named_steps["modelo"].get_params())
         
         mlflow.log_metrics({
@@ -173,8 +269,8 @@ def registrar_experimento(nombre, modelo, metricas, matriz):
 
 # Para ejecutar el proceso completo de entrenamiento
 def main():
-    mlflow.set_experiment("churn-classification")
-    df = cargar_datos("data/raw/customer_churn_historical.csv")
+    configurar_mlflow()
+    df = cargar_datos(RUTA_DATOS)
     
     print("Cantidad de filas y columnas:")
     print(df.shape)
@@ -289,7 +385,8 @@ def main():
     )
     
     # Para registrar el modelo final en MLflow
-    with mlflow.start_run(run_name="Modelo final - Regresion Logistica"):
+    with mlflow.start_run(run_name="Modelo final - Regresion Logistica") as run:
+        git_commit, git_cambios, version_dataset = registrar_contexto()
         mlflow.log_params(modelo_logistico.named_steps["modelo"].get_params())
         
         mlflow.log_metrics({
@@ -310,16 +407,80 @@ def main():
             modelo_logistico,
             name="modelo",
             serialization_format="cloudpickle",
-            registered_model_name="customer-churn-classifier"
+            registered_model_name=NOMBRE_MODELO
         )
+        
+        run_id = run.info.run_id
     
     print("\nResultados finales en el conjunto de prueba:")
     print(pd.DataFrame([metricas_finales]).round(3).to_string(index=False))
     
     # Para guardar el modelo final con su preprocesamiento
-    joblib.dump(modelo_logistico, "models/churn_pipeline.joblib")
+    joblib.dump(modelo_logistico, RUTA_MODELO)
     
     print("\nModelo guardado correctamente")
+    
+    # Para guardar los datos que relacionan el modelo con su origen
+    client = MlflowClient()
+    version_modelo = obtener_version_registrada(client, run_id)
+    hash_modelo = calcular_sha256(RUTA_MODELO)
+    
+    informacion_modelo = {
+        "model_name": NOMBRE_MODELO,
+        "model_version": version_modelo,
+        "alias": "candidate",
+        "run_id": run_id,
+        "git_commit": git_commit,
+        "git_dirty": git_cambios,
+        "dataset_version": version_dataset,
+        "model_sha256": hash_modelo,
+        "schema_version": VERSION_ESQUEMA,
+        "positive_class": "Yes",
+        "thresholds": {
+            "medium": UMBRAL_MEDIO,
+            "high": UMBRAL_ALTO
+        }
+    }
+    
+    with open(RUTA_INFO_MODELO, "w") as archivo:
+        json.dump(informacion_modelo, archivo, indent=4)
+    
+    # Para agregar la metadata y el alias al modelo en el Model Registry
+    etiquetas = {
+        "owner": os.environ.get("MODEL_OWNER", "santiagoham"),
+        "dataset_version": version_dataset,
+        "git_commit": git_commit,
+        "primary_metric": f"roc_auc_test={metricas_finales['ROC-AUC']:.3f}",
+        "secondary_metric": f"recall_churn_test={metricas_finales['Recall']:.3f}",
+        "threshold": (
+            f"LOW<{UMBRAL_MEDIO}; MEDIUM>={UMBRAL_MEDIO}; "
+            f"HIGH>={UMBRAL_ALTO}"
+        ),
+        "positive_class": "Churn = Yes",
+        "schema_version": VERSION_ESQUEMA,
+        "model_sha256": hash_modelo,
+        "decision_note": (
+            "Regresion Logistica seleccionada frente al baseline y al "
+            "Random Forest por sus mejores resultados generales; "
+            "reentrenada con entrenamiento y validacion"
+        )
+    }
+    
+    for clave, valor in etiquetas.items():
+        client.set_model_version_tag(
+            NOMBRE_MODELO, version_modelo, clave, valor
+        )
+    
+    client.set_registered_model_alias(
+        NOMBRE_MODELO, "candidate", version_modelo
+    )
+    
+    # Para guardar el archivo con la información del modelo dentro del Run
+    with mlflow.start_run(run_id=run_id):
+        mlflow.log_artifact(RUTA_INFO_MODELO)
+    
+    print(f"Modelo registrado: {NOMBRE_MODELO} versión {version_modelo}")
+    print(f"Run de origen: {run_id}")
     
     # Para guardar las métricas de validación y prueba
     metricas_guardadas = {
