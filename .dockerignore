@@ -1,0 +1,34 @@
+# Control de versiones y DVC
+.git
+.gitignore
+.dvc
+.dvcignore
+dvc.yaml
+dvc.lock
+
+# Entornos y archivos temporales
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ipynb_checkpoints
+.vscode
+
+# Registros locales de MLflow
+mlruns
+mlflow.db
+mlflow.db-*
+
+# Credenciales
+.env
+
+# Lo que la API no necesita para funcionar
+data
+notebooks
+reports
+src
+tests
+README.md
+Dockerfile
+compose.yaml
+.dockerignore
