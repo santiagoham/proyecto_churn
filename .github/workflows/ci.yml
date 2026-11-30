@@ -1,0 +1,105 @@
+name: CI/CD
+
+# Se ejecuta al subir cambios a master, en pull requests, y al crear una versión (v1.0.0, etc.)
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: santiagoham/proyecto_churn
+
+jobs:
+  # Primero se corren los tests, si fallan no se construye nada
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+
+      - name: Ejecutar tests
+        run: python -m pytest -q
+
+  # Solo si los tests pasaron: se construye la imagen y, si es una versión, se publica
+  imagen:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v5
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Instalar DVC
+        run: python -m pip install dvc==3.67.1
+
+      - name: Descargar el modelo desde DagsHub
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          dvc remote modify --local origin auth basic
+          dvc remote modify --local origin user santiagoham
+          dvc remote modify --local origin password "$DAGSHUB_TOKEN"
+          dvc pull
+
+      - name: Construir la imagen
+        run: docker build -t churn-api:ci .
+
+      - name: Probar que el contenedor arranca y el modelo carga
+        run: |
+          docker run -d --name api -p 8000:8000 churn-api:ci
+          for i in $(seq 1 20); do
+            if curl -fs http://127.0.0.1:8000/health; then
+              echo
+              exit 0
+            fi
+            sleep 3
+          done
+          docker logs api
+          exit 1
+
+      - name: Iniciar sesión en GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Armar los nombres (tags) de la imagen
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: meta
+        uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha
+
+      - name: Publicar la imagen en GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@3b5e8027fcad23fda98b2e3ac259d8d67585f671
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
