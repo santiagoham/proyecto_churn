@@ -1,0 +1,167 @@
+{
+    "columnas_analizadas": 19,
+    "columnas_con_drift": 3,
+    "proporcion_con_drift": 0.1579,
+    "drift_en_el_dataset": false,
+    "columnas": [
+        {
+            "columna": "MonthlyCharges",
+            "tipo": "num",
+            "test_estadistico": "Wasserstein distance (normed)",
+            "puntaje": 0.4096,
+            "umbral": 0.1,
+            "drift": true
+        },
+        {
+            "columna": "TotalCharges",
+            "tipo": "num",
+            "test_estadistico": "Wasserstein distance (normed)",
+            "puntaje": 0.4417,
+            "umbral": 0.1,
+            "drift": true
+        },
+        {
+            "columna": "tenure",
+            "tipo": "num",
+            "test_estadistico": "Wasserstein distance (normed)",
+            "puntaje": 0.7676,
+            "umbral": 0.1,
+            "drift": true
+        },
+        {
+            "columna": "gender",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0105,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "SeniorCitizen",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0022,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "Partner",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.02,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "Dependents",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0117,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "PhoneService",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.001,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "MultipleLines",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0081,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "InternetService",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.016,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "OnlineSecurity",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0185,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "OnlineBackup",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0052,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "DeviceProtection",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0137,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "TechSupport",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0059,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "StreamingTV",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0066,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "StreamingMovies",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0057,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "Contract",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0971,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "PaperlessBilling",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0021,
+            "umbral": 0.1,
+            "drift": false
+        },
+        {
+            "columna": "PaymentMethod",
+            "tipo": "cat",
+            "test_estadistico": "Jensen-Shannon distance",
+            "puntaje": 0.0888,
+            "umbral": 0.1,
+            "drift": false
+        }
+    ],
+    "simulacion": {
+        "semilla": 42,
+        "factor_tenure": 0.6,
+        "factor_cargo_mensual": 1.15,
+        "proporcion_contrato_mensual": 0.25,
+        "proporcion_cheque_electronico": 0.2
+    }
+}
